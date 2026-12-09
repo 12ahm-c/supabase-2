@@ -1,0 +1,5 @@
+import {adminClient} from '../lib/supabase.js';
+type Job = { name:string; run:()=>Promise<void> };
+class FifoRunner { private queue:Job[]=[]; private running=false; enqueue(name:string,run:()=>Promise<void>){this.queue.push({name,run});void this.drain();} private async drain(){if(this.running)return;this.running=true;while(this.queue.length){const job=this.queue.shift()!;try{await job.run();}catch{console.error(JSON.stringify({level:'error',operation:'job',job:job.name,outcome:'failure'}));}}this.running=false;} }
+export const jobRunner=new FifoRunner();
+export async function recoverInterruptedJobs(){const statuses=['extracting','map_building','testing'];const {data,error}=await adminClient.from('projects').update({processing_status:'failed',processing_error:'Processing was interrupted. You can retry the operation.'}).in('processing_status',statuses).select('id');if(error)throw new Error('Could not recover interrupted project jobs');if(data?.length)console.log(JSON.stringify({level:'info',operation:'job_recovery',recovered:data.length}));}

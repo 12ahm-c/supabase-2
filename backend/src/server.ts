@@ -1,0 +1,18 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { randomUUID } from 'node:crypto';
+import { env } from './config.js';
+import { api } from './routes/api.js';
+import { errorHandler, AppError } from './lib/errors.js';
+import { requestContext } from './middleware/request.js';
+import { recoverInterruptedJobs } from './jobs/runner.js';
+import { recoverPendingRemediations } from './modules/remediation/remediation.service.js';
+const app=express();
+const allowedOrigins=new Set(env.CORS_ORIGINS.split(',').map(origin=>origin.trim().replace(/\/+$/,'')).filter(Boolean));
+app.use(helmet()); app.use(cors({origin(origin,callback){callback(null,!origin||allowedOrigins.has(origin));},credentials:false})); app.use(requestContext); app.use(express.json({limit:'1mb'}));
+app.use((req,res,next)=>{ if(req.path==='/api' || req.path.startsWith('/api/')) return next(); next(new AppError(404,'NOT_FOUND','Route not found.')); });
+app.use('/api',api); app.use((_req,_res,next)=>next(new AppError(404,'NOT_FOUND','Route not found.'))); app.use(errorHandler);
+app.listen(env.PORT,()=>console.log(JSON.stringify({level:'info',event:'server_started',port:env.PORT,requestId:randomUUID()})));
+void recoverInterruptedJobs().catch(()=>console.error(JSON.stringify({level:'error',event:'job_recovery_failed'})));
+void recoverPendingRemediations().catch(()=>console.error(JSON.stringify({level:'error',event:'remediation_recovery_failed'})));
