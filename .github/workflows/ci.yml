@@ -1,0 +1,26 @@
+name: CI
+on:
+  pull_request:
+  push:
+    branches: [main]
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run test
+      - run: npm run build
+      - name: Scan frontend build for server secrets
+        shell: bash
+        run: |
+          if grep -R -E 'GROK_API_KEY|SUPABASE_SERVICE_ROLE_KEY|service_role' frontend/dist; then
+            echo "Server-only secret marker found in frontend build" >&2
+            exit 1
+          fi
